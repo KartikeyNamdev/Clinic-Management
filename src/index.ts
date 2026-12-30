@@ -5,6 +5,8 @@ import authRoutes from "./routes/auth.routes.js";
 import { authenticate, AuthRequest } from "./middleware/auth.middleware.js";
 import doctorRoutes from "./routes/doctor.routes.js";
 import patientRoutes from "./routes/patient.routes.js";
+import appointmentRoutes from "./routes/appointment.routes.js";
+import noteRoutes from "./routes/note.routes.js";
 
 const app = express();
 
@@ -27,7 +29,9 @@ app.get("/db-test", async (req, res) => {
 
 app.use("/api/auth", authRoutes);
 app.use("/api/doctors", doctorRoutes);
+app.use("/api/appointments", appointmentRoutes);
 app.use("/api/patients", patientRoutes);
+app.use("/api/notes", noteRoutes);
 
 app.get("/api/me", authenticate, (req: AuthRequest, res) => {
   res.json({
