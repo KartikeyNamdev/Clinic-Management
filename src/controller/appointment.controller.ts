@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { ResultSetHeader, RowDataPacket } from "mysql2";
 import pool from "../config/db.js";
 import { AuthRequest } from "../middleware/auth.middleware.js";
+import { sendEmail } from "../services/email.service.js";
 
 // PATIENT: Request an appointment
 export const createAppointment = async (req: AuthRequest, res: Response) => {
@@ -29,19 +30,40 @@ export const createAppointment = async (req: AuthRequest, res: Response) => {
     }
 
     const [doctors] = await pool.execute<RowDataPacket[]>(
-      "SELECT id FROM users WHERE id = ? AND role = 'DOCTOR'",
+      `SELECT u.id, u.name, u.email
+   FROM users u
+   WHERE u.id = ? AND u.role = 'DOCTOR'`,
       [doctorId],
     );
 
-    if (doctors.length === 0) {
+    if (doctors.length === 0 || doctors[0] === undefined) {
       return res.status(404).json({ message: "Doctor not found" });
     }
-
+    const doctor = doctors[0];
     const [result] = await pool.execute<ResultSetHeader>(
       `INSERT INTO appointments
        (patient_id, doctor_id, appointment_date, reason)
        VALUES (?, ?, ?, ?)`,
       [req.user!.id, doctorId, date, reason.trim()],
+    );
+
+    const [patients] = await pool.execute<RowDataPacket[]>(
+      "SELECT name FROM users WHERE id = ?",
+      [req.user!.id],
+    );
+
+    await sendEmail(
+      doctor.email,
+      "New Appointment Request - Clinic",
+      `
+    <h2>New Appointment Request</h2>
+    <p>Hello Dr. ${doctor.name},</p>
+    <p>You have received a new appointment request.</p>
+    <p><strong>Patient:</strong> ${patients[0]?.name ?? "Patient"}</p>
+    <p><strong>Date:</strong> ${date.toLocaleString()}</p>
+    <p><strong>Reason:</strong> ${reason.trim()}</p>
+    <p>Please log in to your clinic system to respond.</p>
+  `,
     );
 
     return res.status(201).json({
@@ -108,10 +130,15 @@ export const updateAppointmentStatus = async (
     await connection.beginTransaction();
 
     const [rows] = await connection.execute<RowDataPacket[]>(
-      `SELECT id, status
-       FROM appointments
-       WHERE id = ? AND doctor_id = ?
-       FOR UPDATE`,
+      `SELECT
+     a.id,
+     a.status,
+     u.name AS patient_name,
+     u.email AS patient_email
+   FROM appointments a
+   JOIN users u ON u.id = a.patient_id
+   WHERE a.id = ? AND a.doctor_id = ?
+   FOR UPDATE`,
       [appointmentId, req.user!.id],
     );
 
@@ -154,6 +181,23 @@ export const updateAppointmentStatus = async (
     );
 
     await connection.commit();
+
+    if (status === "ACCEPTED" || status === "REJECTED") {
+      const appointment = rows[0];
+
+      await sendEmail(
+        appointment.patient_email,
+        `Appointment ${status} - Clinic`,
+        `
+      <h2>Appointment ${status}</h2>
+      <p>Hello ${appointment.patient_name},</p>
+      <p>Your appointment request has been
+      <strong>${status.toLowerCase()}</strong> by your doctor.</p>
+      <p><strong>Appointment ID:</strong> ${appointmentId}</p>
+      <p>Please log in to your clinic system for details.</p>
+    `,
+      );
+    }
 
     return res.json({
       message: `Appointment ${status.toLowerCase()} successfully`,

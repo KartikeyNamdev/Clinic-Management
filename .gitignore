@@ -10,3 +10,12 @@ coverage/
 uploads/
 .DS_Store
 *.log
+uploads/
+
+# Generated files
+dist/
+*.tsbuildinfo
+
+# Generated files
+dist/
+*.tsbuildinfo
