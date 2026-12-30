@@ -3,6 +3,8 @@ import cors from "cors";
 import pool from "./config/db.js";
 import authRoutes from "./routes/auth.routes.js";
 import { authenticate, AuthRequest } from "./middleware/auth.middleware.js";
+import doctorRoutes from "./routes/doctor.routes.js";
+import patientRoutes from "./routes/patient.routes.js";
 
 const app = express();
 
@@ -24,6 +26,8 @@ app.get("/db-test", async (req, res) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/doctors", doctorRoutes);
+app.use("/api/patients", patientRoutes);
 
 app.get("/api/me", authenticate, (req: AuthRequest, res) => {
   res.json({
